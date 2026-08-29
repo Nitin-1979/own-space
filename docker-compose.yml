@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: own_space_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: own_space
+      POSTGRES_PASSWORD: own_space
+      POSTGRES_DB: own_space
+    ports:
+      - "5433:5432"
+    volumes:
+      - own_space_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U own_space -d own_space"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  own_space_pgdata:
