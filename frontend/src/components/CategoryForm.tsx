@@ -8,6 +8,7 @@ import { IconPicker } from './IconPicker'
 const FIELD_TYPES: FieldType[] = [
   'text',
   'textarea',
+  'numbered_text',
   'number',
   'date',
   'select',
@@ -61,6 +62,7 @@ export function CategoryForm({
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [dragIndex, setDragIndex] = useState<number | null>(null)
 
   // Apply an "Act Like" preset: sets the behavior and (optionally) seeds fields.
   function chooseActLike(key: string) {
@@ -90,6 +92,15 @@ export function CategoryForm({
   }
   function removeField(i: number) {
     setFields((fs) => fs.filter((_, idx) => idx !== i))
+  }
+  function reorderField(from: number, to: number) {
+    setFields((fs) => {
+      if (from === to || from < 0 || to < 0 || from >= fs.length || to >= fs.length) return fs
+      const next = [...fs]
+      const [moved] = next.splice(from, 1)
+      next.splice(to, 0, moved)
+      return next
+    })
   }
   function addField() {
     setFields((fs) => [...fs, emptyField()])
@@ -189,15 +200,42 @@ export function CategoryForm({
 
       <h4 className="fb-title">Custom fields for entries</h4>
       <p className="muted fb-hint">
-        Define what each entry in this category records. Text-area fields get
-        encrypted when the category is password-protected.
+        Define what each entry in this category records. Text-area and Numbered text
+        fields get encrypted when the category is password-protected.
       </p>
       <div className="field-builder">
         {fields.length === 0 && (
           <p className="muted">No fields yet — add one (e.g. “Title”, “Amount”, “Date”).</p>
         )}
         {fields.map((f, i) => (
-          <div className="fb-row" key={i}>
+          <div
+            className={`fb-row ${dragIndex === i ? 'dragging' : ''} ${
+              dragIndex !== null && dragIndex !== i ? 'droptarget' : ''
+            }`}
+            key={i}
+            onDragOver={(e) => {
+              if (dragIndex === null) return
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'move'
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              if (dragIndex !== null) reorderField(dragIndex, i)
+              setDragIndex(null)
+            }}
+          >
+            <span
+              className="fb-drag"
+              title="Drag to reorder"
+              draggable
+              onDragStart={(e) => {
+                setDragIndex(i)
+                e.dataTransfer.effectAllowed = 'move'
+              }}
+              onDragEnd={() => setDragIndex(null)}
+            >
+              ⠿
+            </span>
             <input
               className="fb-label"
               placeholder="Label"
@@ -210,7 +248,7 @@ export function CategoryForm({
             >
               {FIELD_TYPES.map((t) => (
                 <option key={t} value={t}>
-                  {t}
+                  {t === 'numbered_text' ? 'Numbered text' : t}
                 </option>
               ))}
             </select>

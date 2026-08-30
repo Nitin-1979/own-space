@@ -12,6 +12,7 @@ export type ViewMode =
   | 'ledger'
   | 'habit'
   | 'reflection'
+  | 'board'
 
 interface FieldTemplate {
   label: string
@@ -207,6 +208,22 @@ export const ACT_LIKE_PRESETS: ActLikePreset[] = [
       { label: 'What I did', type: 'textarea', required: true },
       { label: 'How to improve', type: 'textarea' },
       { label: 'Improved?', type: 'select', options: ['not yet', 'partly', 'yes'] },
+    ],
+  },
+  {
+    key: 'kanban',
+    label: 'Board / Kanban (Jira-like)',
+    icon: '🗂️',
+    view: 'board',
+    description:
+      'A board of cards in columns by status — drag cards between columns to change status.',
+    fields: [
+      { label: 'Title', type: 'text', required: true },
+      { label: 'Status', type: 'select', options: ['To Do', 'In Progress', 'Done'] },
+      { label: 'Priority', type: 'select', options: ['Low', 'Medium', 'High'] },
+      { label: 'Assignee', type: 'text' },
+      { label: 'Description', type: 'textarea' },
+      { label: 'Due', type: 'date' },
     ],
   },
 ]

@@ -22,6 +22,7 @@ async function req<T>(path: string, options: RequestInit = {}): Promise<T> {
 export type FieldType =
   | 'text'
   | 'textarea'
+  | 'numbered_text'
   | 'number'
   | 'date'
   | 'select'
@@ -112,5 +113,7 @@ export function flattenTree(
 
 // Which fields get locked (encrypted) in a password-protected category.
 export function lockableKeys(fields: FieldDef[]): string[] {
-  return fields.filter((f) => f.type === 'textarea').map((f) => f.key)
+  return fields
+    .filter((f) => f.type === 'textarea' || f.type === 'numbered_text')
+    .map((f) => f.key)
 }

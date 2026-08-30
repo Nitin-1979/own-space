@@ -26,6 +26,6 @@ export async function reprocessEntries(
         changed = true
       }
     }
-    if (changed) await entriesApi.update(e.id, data)
+    if (changed) await entriesApi.update(e.id, { data })
   }
 }

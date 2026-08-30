@@ -4,7 +4,7 @@ My personal life dashboard — one place for everything about me. Instead of
 fixed modules, **you build your own structure**: a tree of categories, each with
 its own custom fields, holding entries.
 
-**Stack:** FastAPI + SQLAlchemy (Python) · React + Vite + TypeScript · PostgreSQL
+**Stack:** Node.js + Express (routes → controllers → services) · React + Vite + TypeScript · PostgreSQL
 
 ## Core concepts
 
@@ -13,7 +13,8 @@ its own custom fields, holding entries.
   `Spending › Food › Groceries`). Each category can have a **symbol/icon** and a
   color.
 - **Custom fields per category** — every category defines what its entries
-  record: fields of type `text`, `textarea`, `number`, `date`, `select`,
+  record: fields of type `text`, `textarea`, `numbered_text` (one item per
+  line, displayed as an automatic numbered list), `number`, `date`, `select`,
   `checkbox`, `rating` (click-to-set ★ stars) or `color` (a color swatch).
   Marked `required` where you want.
 - **"Act like" behavior templates** — set a category to *act like* one of many
@@ -37,14 +38,25 @@ its own custom fields, holding entries.
 - **Tags** — attach free-form tags to any entry (regardless of its category's
   template). Each category page shows a **tag filter bar**; click a tag to show
   only entries with it. Tags appear as chips in every view.
+- **Import (CSV / Excel)** — upload a `.csv`/`.xlsx`, and the app reads the
+  headers, lets you pick a target category, map each column to a field (or
+  **create a field on the fly**), then imports every row as an entry. Columns
+  can also map to Tags. Values are coerced to the field's type.
+- **Look up (books / TV / movies)** — from a category's New-entry form, search an
+  external source and autofill matching fields. Letterboxd and Goodreads have no
+  usable public API, so this uses free alternatives: **Open Library** (books,
+  no key), **TVmaze** (TV/web series, no key), and **OMDb** (movies, needs a
+  free key you paste — stored only in your browser). Results map into the
+  category's fields by type/label (title, author/network, year, rating, cover,
+  description).
 - **Symbols via the free Iconify API** — search thousands of icons
   (`https://api.iconify.design`) when picking a category's symbol, or just type
   an emoji. No API key required.
 - **Password-protected categories** — tick "password-protect" when creating a
   category (or "Protect" an existing one) and set a password. The password is
   **never stored or sent to the server**: the browser derives an AES-GCM key
-  from it (PBKDF2), encrypts the `textarea` (free-text) values of that
-  category's entries, and stores only a random `kdf_salt` and a `key_check`
+  from it (PBKDF2), encrypts the `textarea` and `numbered_text` free-text
+  values of that category's entries, and stores only a random `kdf_salt` and a `key_check`
   verifier. Locked entries show 🔒 until you **Unlock** with the password (held
   in memory for the session only); **Lock** re-hides them. Numeric/date/select
   fields stay clear so analytics keep working. **If you forget the password,
@@ -69,15 +81,15 @@ its own custom fields, holding entries.
 ```
 own-space/
 ├── docker-compose.yml     # Postgres (port 5433) — optional
-├── backend/               # FastAPI app
-│   └── app/
-│       ├── config.py      # env-driven settings
-│       ├── database.py    # engine, Base, get_db
-│       ├── models.py      # Category (tree + fields JSON) + Entry (data JSON)
-│       ├── schemas.py     # Pydantic schemas
-│       ├── categories.py  # categories CRUD + tree
-│       ├── entries.py     # entries CRUD (+ descendants)
-│       └── main.py        # app entrypoint
+├── backend/               # Node.js + Express app
+│   └── src/
+│       ├── server.js          # app entrypoint (express, CORS, mount /api, init DB)
+│       ├── config.js          # env-driven settings
+│       ├── db.js              # pg Pool + schema init (create tables, drop legacy)
+│       ├── routes/            # path → controller wiring (categories, entries, lookup)
+│       ├── controllers/       # thin request/response handlers
+│       ├── services/          # ALL logic: categoryService, entryService, lookupService
+│       └── utils/errors.js    # HttpError + asyncHandler + error middleware
 └── frontend/              # React + Vite + TS
     └── src/
         ├── api.ts             # typed API client (categories + entries)
@@ -102,13 +114,16 @@ docker compose up -d
 
 ```bash
 cd backend
-uv sync
-uv run uvicorn app.main:app --reload --port 8000
-# API docs: http://localhost:8000/docs
+cp .env.example .env        # set DATABASE_URL / OMDB_API_KEY (port 5433 for Docker)
+npm install
+npm run dev                 # or: npm start
+# This computer: http://localhost:8000/api/health
+# Another device: http://<this-computer-LAN-IP>:8000/api/health
 ```
 
-Tables are created on startup. Legacy tables from the old "fixed modules"
-design are dropped automatically.
+Requires Node.js ≥ 18 (for the built-in `fetch`). Tables are created on
+startup. Legacy tables from the old "fixed modules" design are dropped
+automatically.
 
 ### 3. Frontend
 
@@ -116,14 +131,33 @@ design are dropped automatically.
 cd frontend
 npm install
 npm run dev
-# open http://localhost:5173  (/api is proxied to :8000)
+# This computer: http://localhost:5173
+# Another device: http://<this-computer-LAN-IP>:5173
+# /api is proxied by Vite to the backend on localhost:8000
 ```
+
+Vite development and preview servers are configured to bind `0.0.0.0`, accept
+any `Host`, and return wildcard CORS headers. The backend uses
+`CORS_ORIGINS=*`, allows every HTTP method/header, and disables credentialed
+CORS because wildcard origins cannot safely be combined with browser cookies.
+
+> **Security warning:** the API has no authentication. With these permissive
+> settings, any website or device that can reach port 8000 can read, create,
+> edit, or delete your data. Use this only on a trusted network behind a
+> firewall. Do not port-forward these ports or expose them to the public
+> internet. Add authentication before any shared/public deployment.
+
+To restore localhost-only browser access, set
+`CORS_ORIGINS=http://localhost:5173`, remove the permissive `host`,
+`allowedHosts`, and `cors` Vite options, and bind the backend to `127.0.0.1`
+instead of `0.0.0.0` (in `src/server.js`).
 
 ## Notes
 
-- Single-user, local-first. **No auth yet** — do not expose the API to the
-  network as-is. Add authentication before deploying anywhere shared.
-- Schema is created via `create_all` on startup; switch to Alembic if you need
-  to evolve existing tables without dropping them.
-- Password-protection encrypts only free-text (`textarea`) fields; it protects
-  data at rest in Postgres, but the app itself has no login.
+- Single-user, local-first. The all-origin/network configuration is intended
+  only for trusted local-network use.
+- Schema is created on startup by `initDb()` in `src/db.js` (idempotent
+  `CREATE TABLE IF NOT EXISTS`); add a migration tool if you need to evolve
+  existing tables without dropping them.
+- Password-protection encrypts free-text (`textarea` and `numbered_text`)
+  fields; it protects data at rest in Postgres, but the app itself has no login.
